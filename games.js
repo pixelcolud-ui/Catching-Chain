@@ -30,9 +30,9 @@
   const CATCHER_KEYBOARD_SMOOTHING = 18; // smooth acceleration/deceleration for keyboard
 
   const LEVEL_CONFIG = {
-    1: { orbSpeed: 150, spawnInterval: 1.15, maxNumber: 5 },
-    2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7 },
-    3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9 },
+    1: { orbSpeed: 150, spawnInterval: 1.15, maxNumber: 5, sequenceLength: 4 },
+    2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7, sequenceLength: 5 },
+    3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9, sequenceLength: 6 },
   };
 
   const ORB_COLORS = [
@@ -53,6 +53,7 @@
     hud: document.getElementById("hudOverlay"),
     hudLevel: document.getElementById("hudLevel"),
     hudMaxLevel: document.getElementById("hudMaxLevel"),
+    hudSequence: document.getElementById("hudSequence"),
     levelCompleteText: document.getElementById("levelCompleteText"),
     screens: {
       [GAME_STATES.START]: document.getElementById("screenStart"),
@@ -111,6 +112,9 @@
     missedOrbs: [],
     caughtCount: 0,
     missedCount: 0,
+    sequence: [1, 2, 3, 4],
+    chainIndex: 0,
+    spawnsSinceTarget: 0,
     spawnTimer: 0,
     nextOrbId: 1,
   };
@@ -138,6 +142,7 @@
     if (ui.hudMaxLevel) {
       ui.hudMaxLevel.textContent = String(state.maxLevel);
     }
+    syncSequenceUI();
     if (ui.levelCompleteText) {
       ui.levelCompleteText.textContent = `Great job clearing Level ${state.level}.`;
     }
@@ -149,6 +154,42 @@
     });
   }
 
+  function generateSequence(level) {
+    const config = getLevelConfig(level);
+    const seq = [];
+    for (let i = 1; i <= config.sequenceLength; i += 1) {
+      seq.push(i);
+    }
+    state.sequence = seq;
+    state.chainIndex = 0;
+    state.spawnsSinceTarget = 0;
+  }
+
+  function getNextTarget() {
+    if (state.chainIndex >= state.sequence.length) {
+      return null;
+    }
+    return state.sequence[state.chainIndex];
+  }
+
+  function syncSequenceUI() {
+    if (!ui.hudSequence) {
+      return;
+    }
+    ui.hudSequence.innerHTML = "";
+    state.sequence.forEach((num, idx) => {
+      const pill = document.createElement("span");
+      pill.className = "seq-item";
+      if (idx < state.chainIndex) {
+        pill.classList.add("seq-done");
+      } else if (idx === state.chainIndex) {
+        pill.classList.add("seq-target");
+      }
+      pill.textContent = String(num);
+      ui.hudSequence.appendChild(pill);
+    });
+  }
+
   function resetOrbs() {
     state.orbs = [];
     state.caughtOrbs = [];
@@ -156,6 +197,7 @@
     state.caughtCount = 0;
     state.missedCount = 0;
     state.spawnTimer = 0.2;
+    generateSequence(state.level);
   }
 
   function startNewGame() {
@@ -306,7 +348,24 @@
     const radius = Math.max(18, Math.min(26, Math.round(minDim * 0.042)));
     const minX = pad + radius;
     const maxX = Math.max(minX, state.width - pad - radius);
-    const number = 1 + Math.floor(Math.random() * config.maxNumber);
+
+    const target = getNextTarget();
+    const targetOnScreen =
+      target !== null && state.orbs.some((orb) => orb.number === target);
+    const shouldForceTarget =
+      target !== null &&
+      ((!targetOnScreen && state.spawnsSinceTarget >= 2) || Math.random() < 0.45);
+
+    const number = shouldForceTarget
+      ? target
+      : 1 + Math.floor(Math.random() * config.maxNumber);
+
+    if (target !== null && number === target) {
+      state.spawnsSinceTarget = 0;
+    } else {
+      state.spawnsSinceTarget += 1;
+    }
+
     const color = ORB_COLORS[(number - 1) % ORB_COLORS.length];
 
     state.orbs.push({
@@ -357,6 +416,20 @@
         state.caughtCount += 1;
         state.caughtOrbs.push(orb.number);
         state.orbs.splice(i, 1);
+
+        if (orb.number === getNextTarget()) {
+          state.chainIndex += 1;
+          state.spawnsSinceTarget = 0;
+          syncSequenceUI();
+          if (state.chainIndex >= state.sequence.length) {
+            if (state.level >= state.maxLevel) {
+              setGameState(GAME_STATES.WIN);
+            } else {
+              setGameState(GAME_STATES.LEVEL_COMPLETE);
+            }
+            return;
+          }
+        }
         continue;
       }
 
