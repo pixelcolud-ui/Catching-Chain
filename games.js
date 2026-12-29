@@ -57,6 +57,8 @@
     hudMaxLevel: document.getElementById("hudMaxLevel"),
     hudScore: document.getElementById("hudScore"),
     hudMultiplier: document.getElementById("hudMultiplier"),
+    hudNextTarget: document.getElementById("hudNextTarget"),
+    hudTimer: document.getElementById("hudTimer"),
     hudSequence: document.getElementById("hudSequence"),
     levelCompleteText: document.getElementById("levelCompleteText"),
     screens: {
@@ -215,6 +217,13 @@
     if (ui.hudMultiplier) {
       ui.hudMultiplier.textContent = `${state.multiplier}x`;
     }
+    if (ui.hudTimer) {
+      ui.hudTimer.textContent = `${state.elapsed.toFixed(1)}s`;
+    }
+    if (ui.hudNextTarget) {
+      const next = getNextTarget();
+      ui.hudNextTarget.textContent = next !== null ? String(next) : "—";
+    }
   }
 
   function resetScoreAndChain() {
@@ -371,6 +380,9 @@
 
     state.elapsed += dt;
     state.ringAngle = (state.ringAngle + RING_ROTATION_SPEED * dt) % (Math.PI * 2);
+    if (ui.hudTimer) {
+      ui.hudTimer.textContent = `${state.elapsed.toFixed(1)}s`;
+    }
     updateCatcher(dt);
     updateOrbs(dt);
   }
@@ -703,17 +715,16 @@
     ctx.textBaseline = "middle";
 
     if (state.gameState === GAME_STATES.PLAYING) {
-      ctx.fillStyle = "#f1f5f9";
-      ctx.font = `700 ${titleSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-      ctx.fillText("Catching Chain", centerX, centerY - subtitleSize * 0.8);
-
-      ctx.fillStyle = "#7dd3fc";
-      ctx.font = `500 ${subtitleSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      // Keep the center play area clear; primary stats live in the top HUD.
+      ctx.fillStyle = "rgba(203, 213, 225, 0.55)";
+      ctx.font = `400 ${metaSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
       ctx.fillText(
-        `Score: ${state.score}  |  Chain: ${state.chainStreak}  |  ${state.multiplier}x  |  Missed: ${state.missedCount}`,
+        `Missed: ${state.missedCount}  |  ${width} × ${height}  |  FPS: ${Math.round(state.fps)}`,
         centerX,
-        centerY + titleSize * 0.45
+        height - pad - metaSize * 1.4
       );
+      ctx.restore();
+      return;
     }
 
     ctx.fillStyle = "rgba(203, 213, 225, 0.75)";

@@ -19,12 +19,16 @@
     <!-- HUD (shown during playing state) -->
     <div id="hudOverlay" class="hud" hidden>
       <div class="hud-group">
-        <span class="hud-badge">Level <strong id="hudLevel">1</strong>/<strong id="hudMaxLevel">3</strong></span>
-        <span class="hud-badge">Score <strong id="hudScore">0</strong></span>
+        <span class="hud-badge"><span class="hud-label">LVL</span> <strong id="hudLevel">1</strong>/<strong id="hudMaxLevel">3</strong></span>
+        <span class="hud-badge"><span class="hud-label">SCORE</span> <strong id="hudScore">0</strong></span>
         <span class="hud-badge hud-state"><strong id="hudMultiplier">1x</strong></span>
       </div>
-      <div id="hudSequence" class="hud-sequence" aria-label="Target catch sequence"></div>
+      <div class="hud-center">
+        <span class="hud-badge hud-next"><span class="hud-label">NEXT</span> <strong id="hudNextTarget">1</strong></span>
+        <div id="hudSequence" class="hud-sequence" aria-label="Target catch sequence"></div>
+      </div>
       <div class="hud-group">
+        <span class="hud-badge hud-timer"><span class="hud-label">TIME</span> <strong id="hudTimer">0.0s</strong></span>
         <button type="button" class="btn btn-icon" id="btnPause" aria-label="Pause game">Pause</button>
       </div>
     </div>
