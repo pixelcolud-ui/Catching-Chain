@@ -107,6 +107,10 @@
       vx: 0,
     },
     orbs: [],
+    caughtOrbs: [],
+    missedOrbs: [],
+    caughtCount: 0,
+    missedCount: 0,
     spawnTimer: 0,
     nextOrbId: 1,
   };
@@ -147,6 +151,10 @@
 
   function resetOrbs() {
     state.orbs = [];
+    state.caughtOrbs = [];
+    state.missedOrbs = [];
+    state.caughtCount = 0;
+    state.missedCount = 0;
     state.spawnTimer = 0.2;
   }
 
@@ -309,7 +317,22 @@
       number,
       color,
       speed: config.orbSpeed,
+      handled: false,
     });
+  }
+
+  function isOrbCaught(orb, catcher) {
+    const left = catcher.x - catcher.width * 0.5;
+    const right = catcher.x + catcher.width * 0.5;
+    const top = catcher.y - catcher.height * 0.5;
+    const bottom = catcher.y + catcher.height * 0.5;
+
+    const closestX = Math.max(left, Math.min(orb.x, right));
+    const closestY = Math.max(top, Math.min(orb.y, bottom));
+    const dx = orb.x - closestX;
+    const dy = orb.y - closestY;
+
+    return dx * dx + dy * dy <= orb.radius * orb.radius;
   }
 
   function updateOrbs(dt) {
@@ -322,8 +345,25 @@
 
     for (let i = state.orbs.length - 1; i >= 0; i -= 1) {
       const orb = state.orbs[i];
+      if (orb.handled) {
+        state.orbs.splice(i, 1);
+        continue;
+      }
+
       orb.y += orb.speed * dt;
+
+      if (isOrbCaught(orb, state.catcher)) {
+        orb.handled = true;
+        state.caughtCount += 1;
+        state.caughtOrbs.push(orb.number);
+        state.orbs.splice(i, 1);
+        continue;
+      }
+
       if (orb.y - orb.radius > state.height) {
+        orb.handled = true;
+        state.missedCount += 1;
+        state.missedOrbs.push(orb.number);
         state.orbs.splice(i, 1);
       }
     }
@@ -556,7 +596,7 @@
       ctx.fillStyle = "#7dd3fc";
       ctx.font = `500 ${subtitleSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
       ctx.fillText(
-        `Level ${state.level} • Time ${state.elapsed.toFixed(1)}s`,
+        `Level ${state.level} • Caught: ${state.caughtCount}  |  Missed: ${state.missedCount}`,
         centerX,
         centerY + titleSize * 0.45
       );
