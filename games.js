@@ -62,6 +62,7 @@
     hudLives: document.getElementById("hudLives"),
     hudTimer: document.getElementById("hudTimer"),
     hudSequence: document.getElementById("hudSequence"),
+    tutorialPrompt: document.getElementById("tutorialPrompt"),
     levelCompleteText: document.getElementById("levelCompleteText"),
     loseText: document.getElementById("loseText"),
     screens: {
@@ -125,6 +126,8 @@
     lives: 3,
     timeRemaining: 45,
     loseReason: "",
+    tutorialActive: false,
+    tutorialBannerTimer: 0,
     chainStreak: 0,
     multiplier: 1,
     sequence: [1, 2, 3, 4],
@@ -165,6 +168,7 @@
     if (ui.loseText) {
       ui.loseText.textContent = state.loseReason || "You lost this run. Want to try again?";
     }
+    syncTutorialUI();
 
     Object.entries(ui.screens).forEach(([screenState, el]) => {
       if (el) {
@@ -173,8 +177,49 @@
     });
   }
 
+  function syncTutorialUI() {
+    if (!ui.tutorialPrompt) {
+      return;
+    }
+    if (state.gameState !== GAME_STATES.PLAYING) {
+      ui.tutorialPrompt.hidden = true;
+      return;
+    }
+    if (state.tutorialActive) {
+      let msg = "Move with Arrows, A/D, mouse or touch — catch 1!";
+      if (state.chainIndex === 1) {
+        msg = "Nice! Follow the catch order above — catch 2!";
+      } else if (state.chainIndex === 2) {
+        msg = "Chains raise your multiplier (2x, 3x…) — catch 3!";
+      }
+      ui.tutorialPrompt.textContent = msg;
+      ui.tutorialPrompt.hidden = false;
+      return;
+    }
+    if (state.tutorialBannerTimer > 0) {
+      ui.tutorialPrompt.textContent = "Practice complete! Timer started — good luck!";
+      ui.tutorialPrompt.hidden = false;
+      return;
+    }
+    ui.tutorialPrompt.hidden = true;
+  }
+
+  function getActiveConfig() {
+    const base = getLevelConfig(state.level);
+    if (state.tutorialActive) {
+      return {
+        ...base,
+        orbSpeed: 95,
+        spawnInterval: 1.35,
+        maxNumber: 3,
+        sequenceLength: 3,
+      };
+    }
+    return base;
+  }
+
   function generateSequence(level) {
-    const config = getLevelConfig(level);
+    const config = state.tutorialActive ? getActiveConfig() : getLevelConfig(level);
     const seq = [];
     for (let i = 1; i <= config.sequenceLength; i += 1) {
       seq.push(i);
@@ -247,7 +292,10 @@
     state.lives = config.lives;
     state.timeRemaining = config.timeLimit;
     state.loseReason = "";
+    state.tutorialActive = state.level === 1;
+    state.tutorialBannerTimer = 0;
     syncScoreUI();
+    syncTutorialUI();
   }
 
   function resetScoreAndChain() {
@@ -405,16 +453,28 @@
     }
 
     state.elapsed += dt;
-    state.timeRemaining = Math.max(0, state.timeRemaining - dt);
     state.ringAngle = (state.ringAngle + RING_ROTATION_SPEED * dt) % (Math.PI * 2);
-    if (ui.hudTimer) {
-      ui.hudTimer.textContent = `${state.timeRemaining.toFixed(1)}s`;
+
+    if (state.tutorialBannerTimer > 0) {
+      state.tutorialBannerTimer = Math.max(0, state.tutorialBannerTimer - dt);
+      if (state.tutorialBannerTimer === 0) {
+        syncTutorialUI();
+      }
     }
 
-    if (state.timeRemaining <= 0) {
-      state.loseReason = "Time ran out!";
-      setGameState(GAME_STATES.LOSE);
-      return;
+    // Hold the countdown timer until the Level 1 practice chain is complete
+    if (!state.tutorialActive) {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      if (ui.hudTimer) {
+        ui.hudTimer.textContent = `${state.timeRemaining.toFixed(1)}s`;
+      }
+      if (state.timeRemaining <= 0) {
+        state.loseReason = "Time ran out!";
+        setGameState(GAME_STATES.LOSE);
+        return;
+      }
+    } else if (ui.hudTimer) {
+      ui.hudTimer.textContent = "READY";
     }
 
     updateCatcher(dt);
@@ -422,7 +482,7 @@
   }
 
   function spawnOrb() {
-    const config = getLevelConfig(state.level);
+    const config = getActiveConfig();
     const minDim = Math.min(state.width, state.height);
     const pad = Math.max(12, Math.min(28, Math.round(minDim * 0.04)));
     const radius = Math.max(18, Math.min(26, Math.round(minDim * 0.042)));
@@ -475,7 +535,7 @@
   }
 
   function updateOrbs(dt) {
-    const config = getLevelConfig(state.level);
+    const config = getActiveConfig();
     state.spawnTimer -= dt;
     if (state.spawnTimer <= 0) {
       spawnOrb();
@@ -505,6 +565,17 @@
           state.spawnsSinceTarget = 0;
           syncScoreUI();
           syncSequenceUI();
+          syncTutorialUI();
+
+          if (state.tutorialActive && state.chainIndex >= state.sequence.length) {
+            state.tutorialActive = false;
+            state.tutorialBannerTimer = 2.5;
+            generateSequence(state.level);
+            syncSequenceUI();
+            syncScoreUI();
+            syncTutorialUI();
+            continue;
+          }
 
           if (state.score >= config.targetScore || state.chainIndex >= state.sequence.length) {
             if (state.score >= config.targetScore) {
@@ -521,9 +592,12 @@
             syncScoreUI();
           }
         } else {
-          // Wrong orb caught: lose a life, reset chain and multiplier
-          state.lives = Math.max(0, state.lives - 1);
+          // During Level 1 tutorial practice, reset chain gently without losing a life
+          if (!state.tutorialActive) {
+            state.lives = Math.max(0, state.lives - 1);
+          }
           breakChain();
+          syncTutorialUI();
           if (state.lives <= 0) {
             state.loseReason = "You ran out of lives!";
             setGameState(GAME_STATES.LOSE);
