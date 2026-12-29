@@ -15,6 +15,83 @@
     <canvas id="gameCanvas" aria-label="Catching Chain game canvas">
       Your browser does not support the HTML5 canvas element.
     </canvas>
+
+    <!-- HUD (shown during playing state) -->
+    <div id="hudOverlay" class="hud" hidden>
+      <div class="hud-group">
+        <span class="hud-badge">Level <strong id="hudLevel">1</strong>/<strong id="hudMaxLevel">3</strong></span>
+        <span class="hud-badge hud-state">Playing</span>
+      </div>
+      <div class="hud-group">
+        <button type="button" class="btn btn-icon" id="btnPause" aria-label="Pause game">Pause</button>
+      </div>
+    </div>
+
+    <!-- Start Screen -->
+    <section id="screenStart" class="overlay" aria-label="Start screen">
+      <div class="panel">
+        <p class="eyebrow">Phase 3 • Game States</p>
+        <h1 class="title">Catching Chain</h1>
+        <p class="subtitle">Ready to begin? Press Start to enter the playing state.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btnStart">Start Game</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Paused Screen -->
+    <section id="screenPaused" class="overlay" aria-label="Paused screen" hidden>
+      <div class="panel">
+        <p class="eyebrow">Game Paused</p>
+        <h2 class="title">Paused</h2>
+        <p class="subtitle">Updates are frozen while paused.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btnResume">Resume</button>
+          <button type="button" class="btn btn-secondary" id="btnRestartFromPause">Restart</button>
+          <button type="button" class="btn btn-ghost" id="btnMenuFromPause">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Level Complete Screen -->
+    <section id="screenLevelComplete" class="overlay" aria-label="Level complete screen" hidden>
+      <div class="panel">
+        <p class="eyebrow">Stage Cleared</p>
+        <h2 class="title">Level Complete!</h2>
+        <p class="subtitle" id="levelCompleteText">Great job clearing Level 1.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btnNextLevel">Next Level</button>
+          <button type="button" class="btn btn-secondary" id="btnRestartFromLevel">Replay Level</button>
+          <button type="button" class="btn btn-ghost" id="btnMenuFromLevel">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Win Screen -->
+    <section id="screenWin" class="overlay" aria-label="Win screen" hidden>
+      <div class="panel">
+        <p class="eyebrow">Victory</p>
+        <h2 class="title">You Win!</h2>
+        <p class="subtitle">You completed every level in Catching Chain.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btnPlayAgain">Play Again</button>
+          <button type="button" class="btn btn-ghost" id="btnMenuFromWin">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lose Screen -->
+    <section id="screenLose" class="overlay" aria-label="Lose screen" hidden>
+      <div class="panel">
+        <p class="eyebrow">Run Ended</p>
+        <h2 class="title">Game Over</h2>
+        <p class="subtitle">You lost this run. Want to try again?</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" id="btnTryAgain">Try Again</button>
+          <button type="button" class="btn btn-ghost" id="btnMenuFromLose">Main Menu</button>
+        </div>
+      </div>
+    </section>
   </main>
   <script src="games.js" defer></script>
 </body>
