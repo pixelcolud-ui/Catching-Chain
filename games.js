@@ -25,6 +25,9 @@
   const MAX_DT = 0.05; // Cap frame delta at 50ms to prevent skips after inactive tabs
   const RING_ROTATION_SPEED = 0.9; // radians per second (frame-rate independent)
   const MAX_LEVEL = 3;
+  const CATCHER_SPEED = 560; // px/s for keyboard movement
+  const CATCHER_POINTER_SMOOTHING = 16; // exponential smoothing factor for mouse/touch
+  const CATCHER_KEYBOARD_SMOOTHING = 18; // smooth acceleration/deceleration for keyboard
 
   const ui = {
     hud: document.getElementById("hudOverlay"),
@@ -68,6 +71,21 @@
     fps: 0,
     ringAngle: -Math.PI / 2,
     loopRafId: null,
+    keys: {
+      left: false,
+      right: false,
+    },
+    pointer: {
+      active: false,
+      targetX: null,
+    },
+    catcher: {
+      x: 0,
+      y: 0,
+      width: 110,
+      height: 20,
+      vx: 0,
+    },
   };
 
   function setGameState(nextState) {
@@ -108,12 +126,14 @@
     state.level = 1;
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
   }
 
   function restartLevel() {
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
   }
 
@@ -125,7 +145,40 @@
     state.level += 1;
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
+  }
+
+  function getCatcherBounds() {
+    const pad = Math.max(12, Math.min(28, Math.round(Math.min(state.width, state.height) * 0.04)));
+    const halfW = state.catcher.width * 0.5;
+    return {
+      minX: pad + halfW,
+      maxX: Math.max(pad + halfW, state.width - pad - halfW),
+    };
+  }
+
+  function clampCatcher() {
+    const { minX, maxX } = getCatcherBounds();
+    state.catcher.x = Math.min(Math.max(state.catcher.x, minX), maxX);
+  }
+
+  function layoutCatcher(centerHorizontally) {
+    state.catcher.width = Math.max(84, Math.min(132, Math.round(state.width * 0.18)));
+    state.catcher.height = 20;
+    const bottomMargin = Math.max(54, Math.min(82, Math.round(state.height * 0.1)));
+    state.catcher.y = state.height - bottomMargin;
+    if (centerHorizontally || state.catcher.x === 0) {
+      state.catcher.x = state.width * 0.5;
+    }
+    clampCatcher();
+  }
+
+  function resetCatcherPosition() {
+    state.catcher.vx = 0;
+    state.pointer.active = false;
+    state.pointer.targetX = null;
+    layoutCatcher(true);
   }
 
   function getViewportSize() {
@@ -155,7 +208,37 @@
     canvas.style.height = `${height}px`;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    layoutCatcher(false);
     render();
+  }
+
+  function updateCatcher(dt) {
+    const moveDir = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
+    const prevX = state.catcher.x;
+
+    if (moveDir !== 0) {
+      // Smooth keyboard acceleration/deceleration
+      state.pointer.active = false;
+      const targetVx = moveDir * CATCHER_SPEED;
+      const blend = 1 - Math.exp(-CATCHER_KEYBOARD_SMOOTHING * dt);
+      state.catcher.vx += (targetVx - state.catcher.vx) * blend;
+      state.catcher.x += state.catcher.vx * dt;
+    } else if (state.pointer.active && state.pointer.targetX !== null) {
+      // Smooth mouse/touch follow
+      const blend = 1 - Math.exp(-CATCHER_POINTER_SMOOTHING * dt);
+      state.catcher.x += (state.pointer.targetX - state.catcher.x) * blend;
+      state.catcher.vx = dt > 0 ? (state.catcher.x - prevX) / dt : 0;
+    } else {
+      // Smoothly damp to a stop when no input is active
+      const blend = 1 - Math.exp(-CATCHER_KEYBOARD_SMOOTHING * dt);
+      state.catcher.vx += (0 - state.catcher.vx) * blend;
+      if (Math.abs(state.catcher.vx) < 1) {
+        state.catcher.vx = 0;
+      }
+      state.catcher.x += state.catcher.vx * dt;
+    }
+
+    clampCatcher();
   }
 
   function update(dt) {
@@ -173,10 +256,58 @@
 
     state.elapsed += dt;
     state.ringAngle = (state.ringAngle + RING_ROTATION_SPEED * dt) % (Math.PI * 2);
+    updateCatcher(dt);
   }
 
   function render() {
     drawTestBackground();
+    drawCatcher();
+  }
+
+  function drawCatcher() {
+    const { x, y, width, height, vx } = state.catcher;
+    const halfW = width * 0.5;
+    const halfH = height * 0.5;
+    const radius = halfH;
+
+    // Subtle tilt based on horizontal velocity
+    const tilt = Math.max(-0.08, Math.min(0.08, (vx / CATCHER_SPEED) * 0.06));
+    const isPlaying = state.gameState === GAME_STATES.PLAYING;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.globalAlpha = isPlaying ? 1 : 0.45;
+
+    // Soft under-glow
+    ctx.shadowColor = "rgba(56, 189, 248, 0.55)";
+    ctx.shadowBlur = isPlaying ? 18 : 6;
+
+    // Main body pill shape
+    const bodyGrad = ctx.createLinearGradient(0, -halfH, 0, halfH);
+    bodyGrad.addColorStop(0, "#7dd3fc");
+    bodyGrad.addColorStop(0.45, "#0ea5e9");
+    bodyGrad.addColorStop(1, "#1e3a8a");
+    ctx.fillStyle = bodyGrad;
+
+    ctx.beginPath();
+    ctx.roundRect(-halfW, -halfH, width, height, radius);
+    ctx.fill();
+
+    // Bright top rim highlight (catching surface)
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#e0f2fe";
+    ctx.beginPath();
+    ctx.roundRect(-halfW + 6, -halfH + 2, width - 12, 4, 2);
+    ctx.fill();
+
+    // Subtle center notch
+    ctx.fillStyle = "rgba(11, 18, 32, 0.45)";
+    ctx.beginPath();
+    ctx.arc(0, 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 
   function drawTestBackground() {
@@ -350,13 +481,50 @@
     ui.buttons.menuFromLose?.addEventListener("click", () => setGameState(GAME_STATES.START));
 
     window.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" || event.key.toLowerCase() === "p") {
+      if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") {
+        state.keys.left = true;
+      } else if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") {
+        state.keys.right = true;
+      } else if (event.key === "Escape" || event.key.toLowerCase() === "p") {
         if (state.gameState === GAME_STATES.PLAYING) {
           setGameState(GAME_STATES.PAUSED);
         } else if (state.gameState === GAME_STATES.PAUSED) {
           setGameState(GAME_STATES.PLAYING);
         }
       }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") {
+        state.keys.left = false;
+      } else if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") {
+        state.keys.right = false;
+      }
+    });
+
+    function updatePointerTarget(event) {
+      const rect = canvas.getBoundingClientRect();
+      state.pointer.active = true;
+      state.pointer.targetX = event.clientX - rect.left;
+    }
+
+    canvas.addEventListener("pointerdown", (event) => {
+      if (state.gameState !== GAME_STATES.PLAYING) {
+        return;
+      }
+      updatePointerTarget(event);
+    });
+
+    canvas.addEventListener("pointermove", (event) => {
+      if (state.gameState !== GAME_STATES.PLAYING) {
+        return;
+      }
+      updatePointerTarget(event);
+    });
+
+    window.addEventListener("blur", () => {
+      state.keys.left = false;
+      state.keys.right = false;
     });
   }
 
