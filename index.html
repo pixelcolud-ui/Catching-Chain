@@ -20,7 +20,7 @@
     <div id="hudOverlay" class="hud" hidden>
       <div class="hud-group">
         <span class="hud-badge"><span class="hud-label">LVL</span> <strong id="hudLevel">1</strong>/<strong id="hudMaxLevel">3</strong></span>
-        <span class="hud-badge"><span class="hud-label">SCORE</span> <strong id="hudScore">0</strong></span>
+        <span class="hud-badge"><span class="hud-label">SCORE</span> <strong id="hudScore">0</strong>/<strong id="hudTargetScore">600</strong></span>
         <span class="hud-badge hud-state"><strong id="hudMultiplier">1x</strong></span>
       </div>
       <div class="hud-center">
@@ -28,7 +28,8 @@
         <div id="hudSequence" class="hud-sequence" aria-label="Target catch sequence"></div>
       </div>
       <div class="hud-group">
-        <span class="hud-badge hud-timer"><span class="hud-label">TIME</span> <strong id="hudTimer">0.0s</strong></span>
+        <span class="hud-badge"><span class="hud-label">LIVES</span> <strong id="hudLives">3</strong></span>
+        <span class="hud-badge hud-timer"><span class="hud-label">TIME</span> <strong id="hudTimer">45.0s</strong></span>
         <button type="button" class="btn btn-icon" id="btnPause" aria-label="Pause game">Pause</button>
       </div>
     </div>
@@ -91,7 +92,7 @@
       <div class="panel">
         <p class="eyebrow">Run Ended</p>
         <h2 class="title">Game Over</h2>
-        <p class="subtitle">You lost this run. Want to try again?</p>
+        <p class="subtitle" id="loseText">You lost this run. Want to try again?</p>
         <div class="actions">
           <button type="button" class="btn btn-primary" id="btnTryAgain">Try Again</button>
           <button type="button" class="btn btn-ghost" id="btnMenuFromLose">Main Menu</button>

@@ -32,9 +32,9 @@
   const MAX_MULTIPLIER = 5;
 
   const LEVEL_CONFIG = {
-    1: { orbSpeed: 150, spawnInterval: 1.15, maxNumber: 5, sequenceLength: 4 },
-    2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7, sequenceLength: 5 },
-    3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9, sequenceLength: 6 },
+    1: { orbSpeed: 150, spawnInterval: 1.15, maxNumber: 5, sequenceLength: 4, targetScore: 600, timeLimit: 45, lives: 3 },
+    2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7, sequenceLength: 5, targetScore: 1200, timeLimit: 50, lives: 3 },
+    3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9, sequenceLength: 6, targetScore: 2000, timeLimit: 60, lives: 3 },
   };
 
   const ORB_COLORS = [
@@ -56,11 +56,14 @@
     hudLevel: document.getElementById("hudLevel"),
     hudMaxLevel: document.getElementById("hudMaxLevel"),
     hudScore: document.getElementById("hudScore"),
+    hudTargetScore: document.getElementById("hudTargetScore"),
     hudMultiplier: document.getElementById("hudMultiplier"),
     hudNextTarget: document.getElementById("hudNextTarget"),
+    hudLives: document.getElementById("hudLives"),
     hudTimer: document.getElementById("hudTimer"),
     hudSequence: document.getElementById("hudSequence"),
     levelCompleteText: document.getElementById("levelCompleteText"),
+    loseText: document.getElementById("loseText"),
     screens: {
       [GAME_STATES.START]: document.getElementById("screenStart"),
       [GAME_STATES.PAUSED]: document.getElementById("screenPaused"),
@@ -119,6 +122,9 @@
     caughtCount: 0,
     missedCount: 0,
     score: 0,
+    lives: 3,
+    timeRemaining: 45,
+    loseReason: "",
     chainStreak: 0,
     multiplier: 1,
     sequence: [1, 2, 3, 4],
@@ -155,6 +161,9 @@
     syncSequenceUI();
     if (ui.levelCompleteText) {
       ui.levelCompleteText.textContent = `Great job clearing Level ${state.level}.`;
+    }
+    if (ui.loseText) {
+      ui.loseText.textContent = state.loseReason || "You lost this run. Want to try again?";
     }
 
     Object.entries(ui.screens).forEach(([screenState, el]) => {
@@ -211,14 +220,21 @@
   }
 
   function syncScoreUI() {
+    const config = getLevelConfig(state.level);
     if (ui.hudScore) {
       ui.hudScore.textContent = String(state.score);
+    }
+    if (ui.hudTargetScore) {
+      ui.hudTargetScore.textContent = String(config.targetScore);
     }
     if (ui.hudMultiplier) {
       ui.hudMultiplier.textContent = `${state.multiplier}x`;
     }
+    if (ui.hudLives) {
+      ui.hudLives.textContent = String(state.lives);
+    }
     if (ui.hudTimer) {
-      ui.hudTimer.textContent = `${state.elapsed.toFixed(1)}s`;
+      ui.hudTimer.textContent = `${Math.max(0, state.timeRemaining).toFixed(1)}s`;
     }
     if (ui.hudNextTarget) {
       const next = getNextTarget();
@@ -226,11 +242,19 @@
     }
   }
 
+  function resetLevelRules() {
+    const config = getLevelConfig(state.level);
+    state.lives = config.lives;
+    state.timeRemaining = config.timeLimit;
+    state.loseReason = "";
+    syncScoreUI();
+  }
+
   function resetScoreAndChain() {
     state.score = 0;
     state.chainStreak = 0;
     state.multiplier = 1;
-    syncScoreUI();
+    resetLevelRules();
   }
 
   function breakChain() {
@@ -255,6 +279,7 @@
   function restartLevel() {
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetLevelRules();
     resetOrbs();
     resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
@@ -268,6 +293,7 @@
     state.level += 1;
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetLevelRules();
     resetOrbs();
     resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
@@ -379,10 +405,18 @@
     }
 
     state.elapsed += dt;
+    state.timeRemaining = Math.max(0, state.timeRemaining - dt);
     state.ringAngle = (state.ringAngle + RING_ROTATION_SPEED * dt) % (Math.PI * 2);
     if (ui.hudTimer) {
-      ui.hudTimer.textContent = `${state.elapsed.toFixed(1)}s`;
+      ui.hudTimer.textContent = `${state.timeRemaining.toFixed(1)}s`;
     }
+
+    if (state.timeRemaining <= 0) {
+      state.loseReason = "Time ran out!";
+      setGameState(GAME_STATES.LOSE);
+      return;
+    }
+
     updateCatcher(dt);
     updateOrbs(dt);
   }
@@ -471,17 +505,30 @@
           state.spawnsSinceTarget = 0;
           syncScoreUI();
           syncSequenceUI();
-          if (state.chainIndex >= state.sequence.length) {
-            if (state.level >= state.maxLevel) {
-              setGameState(GAME_STATES.WIN);
-            } else {
-              setGameState(GAME_STATES.LEVEL_COMPLETE);
+
+          if (state.score >= config.targetScore || state.chainIndex >= state.sequence.length) {
+            if (state.score >= config.targetScore) {
+              if (state.level >= state.maxLevel) {
+                setGameState(GAME_STATES.WIN);
+              } else {
+                setGameState(GAME_STATES.LEVEL_COMPLETE);
+              }
+              return;
             }
-            return;
+            // If sequence completed before target score, start a fresh sequence to keep playing
+            generateSequence(state.level);
+            syncSequenceUI();
+            syncScoreUI();
           }
         } else {
-          // Wrong orb caught: reset the chain and multiplier
+          // Wrong orb caught: lose a life, reset chain and multiplier
+          state.lives = Math.max(0, state.lives - 1);
           breakChain();
+          if (state.lives <= 0) {
+            state.loseReason = "You ran out of lives!";
+            setGameState(GAME_STATES.LOSE);
+            return;
+          }
         }
         continue;
       }
