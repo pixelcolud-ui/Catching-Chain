@@ -28,6 +28,8 @@
   const CATCHER_SPEED = 560; // px/s for keyboard movement
   const CATCHER_POINTER_SMOOTHING = 16; // exponential smoothing factor for mouse/touch
   const CATCHER_KEYBOARD_SMOOTHING = 18; // smooth acceleration/deceleration for keyboard
+  const BASE_ORB_POINTS = 100;
+  const MAX_MULTIPLIER = 5;
 
   const LEVEL_CONFIG = {
     1: { orbSpeed: 150, spawnInterval: 1.15, maxNumber: 5, sequenceLength: 4 },
@@ -53,6 +55,8 @@
     hud: document.getElementById("hudOverlay"),
     hudLevel: document.getElementById("hudLevel"),
     hudMaxLevel: document.getElementById("hudMaxLevel"),
+    hudScore: document.getElementById("hudScore"),
+    hudMultiplier: document.getElementById("hudMultiplier"),
     hudSequence: document.getElementById("hudSequence"),
     levelCompleteText: document.getElementById("levelCompleteText"),
     screens: {
@@ -112,6 +116,9 @@
     missedOrbs: [],
     caughtCount: 0,
     missedCount: 0,
+    score: 0,
+    chainStreak: 0,
+    multiplier: 1,
     sequence: [1, 2, 3, 4],
     chainIndex: 0,
     spawnsSinceTarget: 0,
@@ -142,6 +149,7 @@
     if (ui.hudMaxLevel) {
       ui.hudMaxLevel.textContent = String(state.maxLevel);
     }
+    syncScoreUI();
     syncSequenceUI();
     if (ui.levelCompleteText) {
       ui.levelCompleteText.textContent = `Great job clearing Level ${state.level}.`;
@@ -200,10 +208,36 @@
     generateSequence(state.level);
   }
 
+  function syncScoreUI() {
+    if (ui.hudScore) {
+      ui.hudScore.textContent = String(state.score);
+    }
+    if (ui.hudMultiplier) {
+      ui.hudMultiplier.textContent = `${state.multiplier}x`;
+    }
+  }
+
+  function resetScoreAndChain() {
+    state.score = 0;
+    state.chainStreak = 0;
+    state.multiplier = 1;
+    syncScoreUI();
+  }
+
+  function breakChain() {
+    state.chainIndex = 0;
+    state.chainStreak = 0;
+    state.multiplier = 1;
+    state.spawnsSinceTarget = 0;
+    syncScoreUI();
+    syncSequenceUI();
+  }
+
   function startNewGame() {
     state.level = 1;
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetScoreAndChain();
     resetOrbs();
     resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
@@ -418,8 +452,12 @@
         state.orbs.splice(i, 1);
 
         if (orb.number === getNextTarget()) {
+          state.chainStreak += 1;
+          state.multiplier = Math.min(MAX_MULTIPLIER, state.chainStreak);
+          state.score += BASE_ORB_POINTS * state.multiplier;
           state.chainIndex += 1;
           state.spawnsSinceTarget = 0;
+          syncScoreUI();
           syncSequenceUI();
           if (state.chainIndex >= state.sequence.length) {
             if (state.level >= state.maxLevel) {
@@ -429,6 +467,9 @@
             }
             return;
           }
+        } else {
+          // Wrong orb caught: reset the chain and multiplier
+          breakChain();
         }
         continue;
       }
@@ -669,7 +710,7 @@
       ctx.fillStyle = "#7dd3fc";
       ctx.font = `500 ${subtitleSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
       ctx.fillText(
-        `Level ${state.level} • Caught: ${state.caughtCount}  |  Missed: ${state.missedCount}`,
+        `Score: ${state.score}  |  Chain: ${state.chainStreak}  |  ${state.multiplier}x  |  Missed: ${state.missedCount}`,
         centerX,
         centerY + titleSize * 0.45
       );
