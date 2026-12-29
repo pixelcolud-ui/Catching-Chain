@@ -527,7 +527,7 @@
   function restartLevel() {
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
-    resetLevelRules();
+    resetScoreAndChain();
     resetOrbs();
     resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
@@ -875,12 +875,16 @@
       ctx.fill();
       ctx.restore();
 
-      // Subtle rim
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-      ctx.lineWidth = 1.5;
+      // Glowing neon edge
+      ctx.save();
+      ctx.shadowColor = orb.color.glow;
+      ctx.shadowBlur = isPlaying ? 12 : 4;
+      ctx.strokeStyle = orb.color.fill;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(orb.x, orb.y, orb.radius - 0.75, 0, Math.PI * 2);
+      ctx.arc(orb.x, orb.y, orb.radius - 1, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
 
       // Centered number label
       ctx.fillStyle = "#0b1220";
@@ -941,36 +945,58 @@
     const { width, height, dpr } = state;
     const minDim = Math.min(width, height);
 
-    // Base vertical gradient
+    // Deep midnight city sky gradient
     const bgGradient = ctx.createLinearGradient(0, 0, 0, height);
-    bgGradient.addColorStop(0, "#0b1220");
-    bgGradient.addColorStop(0.55, "#111f38");
-    bgGradient.addColorStop(1, "#0a1628");
+    bgGradient.addColorStop(0, "#050812");
+    bgGradient.addColorStop(0.55, "#0b1326");
+    bgGradient.addColorStop(1, "#090f20");
     ctx.fillStyle = bgGradient;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle radial spotlight glow in center
+    // Subtle neon horizon glow (cyan + magenta)
     const centerX = width * 0.5;
     const centerY = height * 0.48;
-    const glowRadius = Math.max(width, height) * 0.6;
+    const glowRadius = Math.max(width, height) * 0.65;
     const radialGlow = ctx.createRadialGradient(
       centerX,
-      centerY,
+      height * 0.78,
       0,
       centerX,
-      centerY,
+      height * 0.78,
       glowRadius
     );
-    radialGlow.addColorStop(0, "rgba(56, 189, 248, 0.16)");
-    radialGlow.addColorStop(0.45, "rgba(99, 102, 241, 0.08)");
-    radialGlow.addColorStop(1, "rgba(11, 18, 32, 0)");
+    radialGlow.addColorStop(0, "rgba(236, 72, 153, 0.12)");
+    radialGlow.addColorStop(0.35, "rgba(56, 189, 248, 0.10)");
+    radialGlow.addColorStop(1, "rgba(5, 8, 18, 0)");
     ctx.fillStyle = radialGlow;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle responsive background grid
-    const gridSize = Math.max(32, Math.min(64, Math.round(minDim / 12)));
+    // Subtle distant city skyline silhouette
+    const horizonY = height * 0.78;
+    const buildingCount = Math.max(12, Math.floor(width / 70));
+    const bw = width / buildingCount;
     ctx.save();
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.09)";
+    ctx.fillStyle = "rgba(10, 16, 32, 0.72)";
+    for (let i = 0; i < buildingCount; i += 1) {
+      const hFactor = 0.08 + ((i * 37) % 13) * 0.014;
+      const bh = height * hFactor;
+      const bx = i * bw;
+      const by = horizonY - bh;
+      ctx.fillRect(bx + 2, by, bw - 4, bh + height - horizonY);
+
+      // Tiny subtle neon window accents
+      if (i % 2 === 0) {
+        ctx.fillStyle = i % 4 === 0 ? "rgba(56, 189, 248, 0.14)" : "rgba(232, 121, 249, 0.12)";
+        ctx.fillRect(bx + bw * 0.3, by + 10, bw * 0.4, 2);
+        ctx.fillStyle = "rgba(10, 16, 32, 0.72)";
+      }
+    }
+    ctx.restore();
+
+    // Subtle city grid
+    const gridSize = Math.max(36, Math.min(68, Math.round(minDim / 11)));
+    ctx.save();
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.07)";
     ctx.lineWidth = 1;
     ctx.beginPath();
 
@@ -985,7 +1011,14 @@
       ctx.moveTo(0, py);
       ctx.lineTo(width, py);
     }
+    ctx.stroke();
 
+    // Faint magenta horizon line
+    ctx.strokeStyle = "rgba(232, 121, 249, 0.18)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.lineTo(width, horizonY);
     ctx.stroke();
     ctx.restore();
 
@@ -1184,10 +1217,18 @@
     window.visualViewport.addEventListener("resize", scheduleResize);
   }
 
+  function startLoop() {
+    if (state.loopRafId !== null) {
+      return;
+    }
+    state.lastTimestamp = null;
+    state.loopRafId = window.requestAnimationFrame(gameLoop);
+  }
+
   bindControls();
   syncScreens();
   resizeCanvas();
-  state.loopRafId = window.requestAnimationFrame(gameLoop);
+  startLoop();
   console.info(
     `Catching Chain initialized (${state.width}x${state.height} @ ${state.dpr}x DPR) — state: ${state.gameState}.`
   );
