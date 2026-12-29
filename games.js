@@ -35,9 +35,9 @@
   const SLOW_FACTOR = 0.5;
 
   const LEVEL_CONFIG = {
-    1: { orbSpeed: 125, spawnInterval: 1.3, maxNumber: 5, sequenceLength: 4, targetScore: 500, timeLimit: 50, lives: 3 },
-    2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7, sequenceLength: 5, targetScore: 1200, timeLimit: 50, lives: 3 },
-    3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9, sequenceLength: 6, targetScore: 2000, timeLimit: 60, lives: 3 },
+    1: { orbSpeed: 125, spawnInterval: 1.3, maxNumber: 5, sequenceLength: 4, targetScore: 500, timeLimit: 50, lives: 3, catchCap: null },
+    2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7, sequenceLength: 5, targetScore: 1200, timeLimit: 50, lives: 3, catchCap: 10 },
+    3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9, sequenceLength: 6, targetScore: 2000, timeLimit: 60, lives: 3, catchCap: null },
   };
 
   const ORB_COLORS = [
@@ -62,6 +62,8 @@
     hudTargetScore: document.getElementById("hudTargetScore"),
     hudMultiplier: document.getElementById("hudMultiplier"),
     hudNextTarget: document.getElementById("hudNextTarget"),
+    hudCatchesWrap: document.getElementById("hudCatchesWrap"),
+    hudCatches: document.getElementById("hudCatches"),
     hudLives: document.getElementById("hudLives"),
     hudTimer: document.getElementById("hudTimer"),
     hudSequence: document.getElementById("hudSequence"),
@@ -128,6 +130,7 @@
     missedCount: 0,
     score: 0,
     lives: 3,
+    catchesLeft: null,
     timeRemaining: 45,
     loseReason: "",
     tutorialActive: false,
@@ -287,6 +290,14 @@
     }
     if (ui.hudLives) {
       ui.hudLives.textContent = String(state.lives);
+    }
+    if (ui.hudCatchesWrap && ui.hudCatches) {
+      if (state.catchesLeft === null) {
+        ui.hudCatchesWrap.hidden = true;
+      } else {
+        ui.hudCatchesWrap.hidden = false;
+        ui.hudCatches.textContent = String(state.catchesLeft);
+      }
     }
     if (ui.hudTimer) {
       ui.hudTimer.textContent = `${Math.max(0, state.timeRemaining).toFixed(1)}s`;
@@ -476,6 +487,7 @@
   function resetLevelRules() {
     const config = getLevelConfig(state.level);
     state.lives = config.lives;
+    state.catchesLeft = config.catchCap;
     state.timeRemaining = config.timeLimit;
     state.loseReason = "";
     state.tutorialActive = state.level === 1;
@@ -752,6 +764,11 @@
         state.caughtOrbs.push(orb.number);
         state.orbs.splice(i, 1);
 
+        if (state.catchesLeft !== null) {
+          state.catchesLeft = Math.max(0, state.catchesLeft - 1);
+          syncScoreUI();
+        }
+
         if (orb.number === getNextTarget()) {
           state.chainStreak += 1;
           state.multiplier = Math.min(MAX_MULTIPLIER, state.chainStreak);
@@ -798,6 +815,12 @@
             setGameState(GAME_STATES.LOSE);
             return;
           }
+        }
+
+        if (state.catchesLeft === 0 && state.score < config.targetScore) {
+          state.loseReason = "Out of catches before reaching the target!";
+          setGameState(GAME_STATES.LOSE);
+          return;
         }
         continue;
       }
