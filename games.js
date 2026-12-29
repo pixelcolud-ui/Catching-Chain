@@ -32,7 +32,7 @@
   const MAX_MULTIPLIER = 5;
 
   const LEVEL_CONFIG = {
-    1: { orbSpeed: 150, spawnInterval: 1.15, maxNumber: 5, sequenceLength: 4, targetScore: 600, timeLimit: 45, lives: 3 },
+    1: { orbSpeed: 125, spawnInterval: 1.3, maxNumber: 5, sequenceLength: 4, targetScore: 500, timeLimit: 50, lives: 3 },
     2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7, sequenceLength: 5, targetScore: 1200, timeLimit: 50, lives: 3 },
     3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9, sequenceLength: 6, targetScore: 2000, timeLimit: 60, lives: 3 },
   };
@@ -163,7 +163,10 @@
     syncScoreUI();
     syncSequenceUI();
     if (ui.levelCompleteText) {
-      ui.levelCompleteText.textContent = `Great job clearing Level ${state.level}.`;
+      ui.levelCompleteText.textContent =
+        state.level < state.maxLevel
+          ? `Score: ${state.score} — ready for Level ${state.level + 1}?`
+          : `Great job clearing Level ${state.level} with ${state.score} pts!`;
     }
     if (ui.loseText) {
       ui.loseText.textContent = state.loseReason || "You lost this run. Want to try again?";
@@ -362,7 +365,11 @@
   }
 
   function layoutCatcher(centerHorizontally) {
-    state.catcher.width = Math.max(84, Math.min(132, Math.round(state.width * 0.18)));
+    if (state.level === 1) {
+      state.catcher.width = Math.max(104, Math.min(160, Math.round(state.width * 0.22)));
+    } else {
+      state.catcher.width = Math.max(84, Math.min(132, Math.round(state.width * 0.18)));
+    }
     state.catcher.height = 20;
     const bottomMargin = Math.max(54, Math.min(82, Math.round(state.height * 0.1)));
     state.catcher.y = state.height - bottomMargin;
