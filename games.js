@@ -29,6 +29,26 @@
   const CATCHER_POINTER_SMOOTHING = 16; // exponential smoothing factor for mouse/touch
   const CATCHER_KEYBOARD_SMOOTHING = 18; // smooth acceleration/deceleration for keyboard
 
+  const LEVEL_CONFIG = {
+    1: { orbSpeed: 150, spawnInterval: 1.15, maxNumber: 5 },
+    2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7 },
+    3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9 },
+  };
+
+  const ORB_COLORS = [
+    { fill: "#38bdf8", dark: "#0369a1", glow: "rgba(56, 189, 248, 0.45)" },
+    { fill: "#34d399", dark: "#047857", glow: "rgba(52, 211, 153, 0.45)" },
+    { fill: "#fbbf24", dark: "#b45309", glow: "rgba(251, 191, 36, 0.45)" },
+    { fill: "#fb7185", dark: "#be123c", glow: "rgba(251, 113, 133, 0.45)" },
+    { fill: "#a78bfa", dark: "#6d28d9", glow: "rgba(167, 139, 250, 0.45)" },
+    { fill: "#fb923c", dark: "#c2410c", glow: "rgba(251, 146, 60, 0.45)" },
+    { fill: "#2dd4bf", dark: "#0f766e", glow: "rgba(45, 212, 191, 0.45)" },
+  ];
+
+  function getLevelConfig(level) {
+    return LEVEL_CONFIG[level] || LEVEL_CONFIG[MAX_LEVEL];
+  }
+
   const ui = {
     hud: document.getElementById("hudOverlay"),
     hudLevel: document.getElementById("hudLevel"),
@@ -86,6 +106,9 @@
       height: 20,
       vx: 0,
     },
+    orbs: [],
+    spawnTimer: 0,
+    nextOrbId: 1,
   };
 
   function setGameState(nextState) {
@@ -122,10 +145,16 @@
     });
   }
 
+  function resetOrbs() {
+    state.orbs = [];
+    state.spawnTimer = 0.2;
+  }
+
   function startNewGame() {
     state.level = 1;
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetOrbs();
     resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
   }
@@ -133,6 +162,7 @@
   function restartLevel() {
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetOrbs();
     resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
   }
@@ -145,6 +175,7 @@
     state.level += 1;
     state.elapsed = 0;
     state.ringAngle = -Math.PI / 2;
+    resetOrbs();
     resetCatcherPosition();
     setGameState(GAME_STATES.PLAYING);
   }
@@ -257,11 +288,101 @@
     state.elapsed += dt;
     state.ringAngle = (state.ringAngle + RING_ROTATION_SPEED * dt) % (Math.PI * 2);
     updateCatcher(dt);
+    updateOrbs(dt);
+  }
+
+  function spawnOrb() {
+    const config = getLevelConfig(state.level);
+    const minDim = Math.min(state.width, state.height);
+    const pad = Math.max(12, Math.min(28, Math.round(minDim * 0.04)));
+    const radius = Math.max(18, Math.min(26, Math.round(minDim * 0.042)));
+    const minX = pad + radius;
+    const maxX = Math.max(minX, state.width - pad - radius);
+    const number = 1 + Math.floor(Math.random() * config.maxNumber);
+    const color = ORB_COLORS[(number - 1) % ORB_COLORS.length];
+
+    state.orbs.push({
+      id: state.nextOrbId++,
+      x: minX + Math.random() * (maxX - minX),
+      y: -radius,
+      radius,
+      number,
+      color,
+      speed: config.orbSpeed,
+    });
+  }
+
+  function updateOrbs(dt) {
+    const config = getLevelConfig(state.level);
+    state.spawnTimer -= dt;
+    if (state.spawnTimer <= 0) {
+      spawnOrb();
+      state.spawnTimer = config.spawnInterval;
+    }
+
+    for (let i = state.orbs.length - 1; i >= 0; i -= 1) {
+      const orb = state.orbs[i];
+      orb.y += orb.speed * dt;
+      if (orb.y - orb.radius > state.height) {
+        state.orbs.splice(i, 1);
+      }
+    }
   }
 
   function render() {
     drawTestBackground();
+    drawOrbs();
     drawCatcher();
+  }
+
+  function drawOrbs() {
+    const isPlaying = state.gameState === GAME_STATES.PLAYING;
+
+    ctx.save();
+    ctx.globalAlpha = isPlaying ? 1 : 0.45;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    for (let i = 0; i < state.orbs.length; i += 1) {
+      const orb = state.orbs[i];
+
+      // Outer glow
+      ctx.save();
+      ctx.shadowColor = orb.color.glow;
+      ctx.shadowBlur = isPlaying ? 14 : 4;
+
+      const grad = ctx.createRadialGradient(
+        orb.x - orb.radius * 0.3,
+        orb.y - orb.radius * 0.3,
+        orb.radius * 0.1,
+        orb.x,
+        orb.y,
+        orb.radius
+      );
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.28, orb.color.fill);
+      grad.addColorStop(1, orb.color.dark);
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, orb.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle rim
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, orb.radius - 0.75, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Centered number label
+      ctx.fillStyle = "#0b1220";
+      ctx.font = `700 ${Math.round(orb.radius * 0.95)}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.fillText(String(orb.number), orb.x, orb.y + 1);
+    }
+
+    ctx.restore();
   }
 
   function drawCatcher() {
