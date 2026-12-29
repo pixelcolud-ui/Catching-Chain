@@ -13,11 +13,20 @@
     return;
   }
 
+  const MAX_DT = 0.05; // Cap frame delta at 50ms to prevent skips after inactive tabs
+  const RING_ROTATION_SPEED = 0.9; // radians per second (frame-rate independent)
+
   const state = {
     width: 0,
     height: 0,
     dpr: 1,
     resizeRafId: null,
+    lastTimestamp: null,
+    elapsed: 0,
+    lastDt: 0,
+    fps: 0,
+    ringAngle: -Math.PI / 2,
+    loopRafId: null,
   };
 
   function getViewportSize() {
@@ -49,6 +58,21 @@
     // Draw in CSS pixel coordinates while keeping backing buffer crisp on HiDPI screens.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    render();
+  }
+
+  function update(dt) {
+    state.lastDt = dt;
+    state.elapsed += dt;
+    state.ringAngle = (state.ringAngle + RING_ROTATION_SPEED * dt) % (Math.PI * 2);
+
+    if (dt > 0) {
+      const instantFps = 1 / dt;
+      state.fps = state.fps === 0 ? instantFps : state.fps * 0.9 + instantFps * 0.1;
+    }
+  }
+
+  function render() {
     drawTestBackground();
   }
 
@@ -148,12 +172,12 @@
 
     const dotCount = 3;
     for (let i = 0; i < dotCount; i += 1) {
-      const angle = (i * Math.PI * 2) / dotCount - Math.PI / 2;
+      const angle = state.ringAngle + (i * Math.PI * 2) / dotCount;
       const dx = centerX + Math.cos(angle) * ringRadius;
       const dy = centerY + Math.sin(angle) * ringRadius;
-      ctx.fillStyle = "rgba(56, 189, 248, 0.7)";
+      ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
       ctx.beginPath();
-      ctx.arc(dx, dy, 4, 0, Math.PI * 2);
+      ctx.arc(dx, dy, 5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -173,12 +197,12 @@
 
     ctx.fillStyle = "#7dd3fc";
     ctx.font = `500 ${subtitleSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-    ctx.fillText("Phase 1 • Test Background Ready", centerX, centerY + titleSize * 0.45);
+    ctx.fillText("Phase 2 • Game Loop Active", centerX, centerY + titleSize * 0.45);
 
     ctx.fillStyle = "rgba(203, 213, 225, 0.75)";
     ctx.font = `400 ${metaSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
     ctx.fillText(
-      `Viewport: ${width} × ${height}  |  DPR: ${dpr.toFixed(2)}`,
+      `Viewport: ${width} × ${height}  |  DPR: ${dpr.toFixed(2)}  |  dt: ${(state.lastDt * 1000).toFixed(1)}ms  |  FPS: ${Math.round(state.fps)}`,
       centerX,
       height - pad - metaSize * 1.4
     );
@@ -195,14 +219,38 @@
     });
   }
 
+  function gameLoop(timestamp) {
+    if (state.lastTimestamp === null) {
+      state.lastTimestamp = timestamp;
+    }
+
+    const rawDt = (timestamp - state.lastTimestamp) / 1000;
+    state.lastTimestamp = timestamp;
+    const dt = Math.min(Math.max(rawDt, 0), MAX_DT);
+
+    update(dt);
+    render();
+
+    state.loopRafId = window.requestAnimationFrame(gameLoop);
+  }
+
+  function handleVisibilityChange() {
+    if (!document.hidden) {
+      // Reset timestamp on return so returning from an inactive tab doesn't jump
+      state.lastTimestamp = null;
+    }
+  }
+
   window.addEventListener("resize", scheduleResize);
   window.addEventListener("orientationchange", scheduleResize);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", scheduleResize);
   }
 
   resizeCanvas();
+  state.loopRafId = window.requestAnimationFrame(gameLoop);
   console.info(
-    `Catching Chain initialized (${state.width}x${state.height} @ ${state.dpr}x DPR).`
+    `Catching Chain initialized (${state.width}x${state.height} @ ${state.dpr}x DPR) — game loop started.`
   );
 })();
