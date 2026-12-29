@@ -80,6 +80,7 @@
     },
     buttons: {
       start: document.getElementById("btnStart"),
+      mute: document.getElementById("btnMute"),
       pause: document.getElementById("btnPause"),
       resume: document.getElementById("btnResume"),
       restartFromPause: document.getElementById("btnRestartFromPause"),
@@ -138,6 +139,12 @@
     switches: [],
     reverseTimer: 0,
     slowTimer: 0,
+    particles: [],
+    floatingTexts: [],
+    shakeTime: 0,
+    shakeIntensity: 0,
+    muted: false,
+    audioCtx: null,
     chainStreak: 0,
     multiplier: 1,
     sequence: [1, 2, 3, 4],
@@ -267,10 +274,140 @@
     });
   }
 
+  function unlockAudio() {
+    if (!state.audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        state.audioCtx = new AudioCtx();
+      }
+    }
+    if (state.audioCtx && state.audioCtx.state === "suspended") {
+      state.audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, duration, type, volume, endFreq) {
+    if (state.muted || !state.audioCtx || state.audioCtx.state !== "running") {
+      return;
+    }
+    const now = state.audioCtx.currentTime;
+    const osc = state.audioCtx.createOscillator();
+    const gain = state.audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq) {
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+    }
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(state.audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playCatchSound(multiplier) {
+    const base = 420 + (multiplier - 1) * 85;
+    playTone(base, 0.14, "sine", 0.14, base * 1.35);
+  }
+
+  function playMistakeSound() {
+    playTone(190, 0.22, "sawtooth", 0.11, 110);
+  }
+
+  function spawnParticles(x, y, color, count) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const speed = 90 + Math.random() * 140;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 2.5 + Math.random() * 3,
+        color,
+        life: 0.45 + Math.random() * 0.2,
+        maxLife: 0.65,
+      });
+    }
+  }
+
+  function spawnFloatingText(x, y, text, color) {
+    state.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 0.75,
+      maxLife: 0.75,
+    });
+  }
+
+  function triggerShake(duration, intensity) {
+    state.shakeTime = Math.max(state.shakeTime, duration);
+    state.shakeIntensity = Math.max(state.shakeIntensity, intensity);
+  }
+
+  function updateEffects(dt) {
+    if (state.shakeTime > 0) {
+      state.shakeTime = Math.max(0, state.shakeTime - dt);
+      if (state.shakeTime === 0) {
+        state.shakeIntensity = 0;
+      }
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i -= 1) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 180 * dt;
+      p.life -= dt;
+      if (p.life <= 0) {
+        state.particles.splice(i, 1);
+      }
+    }
+
+    for (let i = state.floatingTexts.length - 1; i >= 0; i -= 1) {
+      const ft = state.floatingTexts[i];
+      ft.y -= 55 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) {
+        state.floatingTexts.splice(i, 1);
+      }
+    }
+  }
+
+  function drawParticlesAndTexts() {
+    ctx.save();
+    for (let i = 0; i < state.particles.length; i += 1) {
+      const p = state.particles[i];
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 18px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    for (let i = 0; i < state.floatingTexts.length; i += 1) {
+      const ft = state.floatingTexts[i];
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.restore();
+  }
+
   function resetOrbs() {
     state.orbs = [];
     state.caughtOrbs = [];
     state.missedOrbs = [];
+    state.particles = [];
+    state.floatingTexts = [];
+    state.shakeTime = 0;
+    state.shakeIntensity = 0;
     state.caughtCount = 0;
     state.missedCount = 0;
     state.spawnTimer = 0.2;
@@ -685,6 +822,7 @@
     updateCatcher(dt);
     updateSwitches(dt);
     updateOrbs(dt);
+    updateEffects(dt);
   }
 
   function spawnOrb() {
@@ -772,9 +910,18 @@
         if (orb.number === getNextTarget()) {
           state.chainStreak += 1;
           state.multiplier = Math.min(MAX_MULTIPLIER, state.chainStreak);
-          state.score += BASE_ORB_POINTS * state.multiplier;
+          const earned = BASE_ORB_POINTS * state.multiplier;
+          state.score += earned;
           state.chainIndex += 1;
           state.spawnsSinceTarget = 0;
+          spawnParticles(orb.x, orb.y, orb.color.fill, 12);
+          spawnFloatingText(
+            orb.x,
+            orb.y - 10,
+            state.multiplier > 1 ? `+${earned} (${state.multiplier}x)` : `+${earned}`,
+            "#7dd3fc"
+          );
+          playCatchSound(state.multiplier);
           syncScoreUI();
           syncSequenceUI();
           syncTutorialUI();
@@ -808,6 +955,14 @@
           if (!state.tutorialActive) {
             state.lives = Math.max(0, state.lives - 1);
           }
+          triggerShake(0.22, 7);
+          spawnFloatingText(
+            orb.x,
+            orb.y - 10,
+            state.tutorialActive ? "TRY AGAIN" : "-1 LIFE",
+            "#fb7185"
+          );
+          playMistakeSound();
           breakChain();
           syncTutorialUI();
           if (state.lives <= 0) {
@@ -835,10 +990,18 @@
   }
 
   function render() {
+    ctx.save();
+    if (state.shakeTime > 0 && state.shakeIntensity > 0) {
+      const sx = (Math.random() - 0.5) * 2 * state.shakeIntensity;
+      const sy = (Math.random() - 0.5) * 2 * state.shakeIntensity;
+      ctx.translate(sx, sy);
+    }
     drawTestBackground();
     drawSwitches();
     drawOrbs();
     drawCatcher();
+    drawParticlesAndTexts();
+    ctx.restore();
   }
 
   function drawOrbs() {
@@ -1126,7 +1289,16 @@
   }
 
   function bindControls() {
-    ui.buttons.start?.addEventListener("click", startNewGame);
+    ui.buttons.start?.addEventListener("click", () => {
+      unlockAudio();
+      startNewGame();
+    });
+    ui.buttons.mute?.addEventListener("click", () => {
+      unlockAudio();
+      state.muted = !state.muted;
+      ui.buttons.mute.textContent = state.muted ? "Muted" : "SFX On";
+      ui.buttons.mute.setAttribute("aria-pressed", String(state.muted));
+    });
     ui.buttons.pause?.addEventListener("click", () => setGameState(GAME_STATES.PAUSED));
     ui.buttons.resume?.addEventListener("click", () => setGameState(GAME_STATES.PLAYING));
     ui.buttons.restartFromPause?.addEventListener("click", restartLevel);
