@@ -30,6 +30,9 @@
   const CATCHER_KEYBOARD_SMOOTHING = 18; // smooth acceleration/deceleration for keyboard
   const BASE_ORB_POINTS = 100;
   const MAX_MULTIPLIER = 5;
+  const SWITCH_EFFECT_DURATION = 6.0; // seconds
+  const SWITCH_COOLDOWN = 8.0; // seconds
+  const SLOW_FACTOR = 0.5;
 
   const LEVEL_CONFIG = {
     1: { orbSpeed: 125, spawnInterval: 1.3, maxNumber: 5, sequenceLength: 4, targetScore: 500, timeLimit: 50, lives: 3 },
@@ -63,6 +66,7 @@
     hudTimer: document.getElementById("hudTimer"),
     hudSequence: document.getElementById("hudSequence"),
     tutorialPrompt: document.getElementById("tutorialPrompt"),
+    activeEffects: document.getElementById("activeEffects"),
     levelCompleteText: document.getElementById("levelCompleteText"),
     loseText: document.getElementById("loseText"),
     screens: {
@@ -128,6 +132,9 @@
     loseReason: "",
     tutorialActive: false,
     tutorialBannerTimer: 0,
+    switches: [],
+    reverseTimer: 0,
+    slowTimer: 0,
     chainStreak: 0,
     multiplier: 1,
     sequence: [1, 2, 3, 4],
@@ -290,6 +297,182 @@
     }
   }
 
+  function initSwitches() {
+    state.reverseTimer = 0;
+    state.slowTimer = 0;
+    if (state.level < 2) {
+      state.switches = [];
+      syncEffectsUI();
+      return;
+    }
+
+    const pad = Math.max(12, Math.min(28, Math.round(Math.min(state.width, state.height) * 0.04)));
+    const swWidth = 66;
+    const swHeight = 28;
+    const y = state.catcher.y;
+
+    state.switches = [
+      {
+        id: "reverse",
+        label: "REV ⇄",
+        x: pad + swWidth * 0.5 + 8,
+        y,
+        width: swWidth,
+        height: swHeight,
+        cooldown: 0,
+        color: "#c084fc",
+      },
+      {
+        id: "slow",
+        label: "SLOW ↓",
+        x: Math.max(pad + swWidth * 0.5 + 8, state.width - pad - swWidth * 0.5 - 8),
+        y,
+        width: swWidth,
+        height: swHeight,
+        cooldown: 0,
+        color: "#2dd4bf",
+      },
+    ];
+    syncEffectsUI();
+  }
+
+  function layoutSwitches() {
+    if (state.level < 2 || state.switches.length === 0) {
+      return;
+    }
+    const pad = Math.max(12, Math.min(28, Math.round(Math.min(state.width, state.height) * 0.04)));
+    state.switches[0].x = pad + state.switches[0].width * 0.5 + 8;
+    state.switches[0].y = state.catcher.y;
+    state.switches[1].x = Math.max(
+      state.switches[0].x + state.switches[0].width + 24,
+      state.width - pad - state.switches[1].width * 0.5 - 8
+    );
+    state.switches[1].y = state.catcher.y;
+  }
+
+  function syncEffectsUI() {
+    if (!ui.activeEffects) {
+      return;
+    }
+    if (state.gameState !== GAME_STATES.PLAYING) {
+      ui.activeEffects.hidden = true;
+      return;
+    }
+
+    const pills = [];
+    if (state.reverseTimer > 0) {
+      pills.push(
+        `<span class="effect-pill effect-reverse">CHAIN REVERSED • ${state.reverseTimer.toFixed(1)}s</span>`
+      );
+    }
+    if (state.slowTimer > 0) {
+      pills.push(
+        `<span class="effect-pill effect-slow">SLOW ORBS (0.5x) • ${state.slowTimer.toFixed(1)}s</span>`
+      );
+    }
+
+    if (pills.length === 0) {
+      ui.activeEffects.hidden = true;
+      ui.activeEffects.innerHTML = "";
+    } else {
+      ui.activeEffects.innerHTML = pills.join("");
+      ui.activeEffects.hidden = false;
+    }
+  }
+
+  function activateSwitch(sw) {
+    sw.cooldown = SWITCH_COOLDOWN;
+
+    if (sw.id === "reverse") {
+      state.reverseTimer = SWITCH_EFFECT_DURATION;
+      state.sequence = [...state.sequence].reverse();
+      state.chainIndex = 0;
+      state.spawnsSinceTarget = 0;
+      syncSequenceUI();
+      syncScoreUI();
+    } else if (sw.id === "slow") {
+      state.slowTimer = SWITCH_EFFECT_DURATION;
+    }
+    syncEffectsUI();
+  }
+
+  function updateSwitches(dt) {
+    if (state.reverseTimer > 0) {
+      state.reverseTimer = Math.max(0, state.reverseTimer - dt);
+      if (state.reverseTimer === 0) {
+        // Restore ascending order when reverse effect expires
+        state.sequence = [...state.sequence].sort((a, b) => a - b);
+        state.chainIndex = 0;
+        state.spawnsSinceTarget = 0;
+        syncSequenceUI();
+        syncScoreUI();
+      }
+    }
+
+    if (state.slowTimer > 0) {
+      state.slowTimer = Math.max(0, state.slowTimer - dt);
+    }
+
+    if (state.level >= 2 && state.switches.length > 0) {
+      const cLeft = state.catcher.x - state.catcher.width * 0.5;
+      const cRight = state.catcher.x + state.catcher.width * 0.5;
+
+      for (let i = 0; i < state.switches.length; i += 1) {
+        const sw = state.switches[i];
+        if (sw.cooldown > 0) {
+          sw.cooldown = Math.max(0, sw.cooldown - dt);
+          continue;
+        }
+        const sLeft = sw.x - sw.width * 0.5;
+        const sRight = sw.x + sw.width * 0.5;
+        if (cRight >= sLeft && cLeft <= sRight) {
+          activateSwitch(sw);
+        }
+      }
+    }
+
+    syncEffectsUI();
+  }
+
+  function drawSwitches() {
+    if (state.level < 2 || state.switches.length === 0) {
+      return;
+    }
+    const isPlaying = state.gameState === GAME_STATES.PLAYING;
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = isPlaying ? 1 : 0.45;
+
+    for (let i = 0; i < state.switches.length; i += 1) {
+      const sw = state.switches[i];
+      const ready = sw.cooldown <= 0;
+      const halfW = sw.width * 0.5;
+      const halfH = sw.height * 0.5;
+
+      ctx.save();
+      ctx.fillStyle = ready ? "rgba(15, 23, 42, 0.9)" : "rgba(15, 23, 42, 0.5)";
+      ctx.strokeStyle = ready ? sw.color : "rgba(148, 163, 184, 0.35)";
+      ctx.lineWidth = ready ? 2.5 : 1.5;
+      if (ready && isPlaying) {
+        ctx.shadowColor = sw.color;
+        ctx.shadowBlur = 14;
+      }
+      ctx.beginPath();
+      ctx.roundRect(sw.x - halfW, sw.y - halfH, sw.width, sw.height, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = ready ? sw.color : "#94a3b8";
+      ctx.font = `700 11px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      ctx.fillText(ready ? sw.label : `${sw.cooldown.toFixed(0)}s`, sw.x, sw.y + 0.5);
+    }
+
+    ctx.restore();
+  }
+
   function resetLevelRules() {
     const config = getLevelConfig(state.level);
     state.lives = config.lives;
@@ -297,8 +480,10 @@
     state.loseReason = "";
     state.tutorialActive = state.level === 1;
     state.tutorialBannerTimer = 0;
+    initSwitches();
     syncScoreUI();
     syncTutorialUI();
+    syncEffectsUI();
   }
 
   function resetScoreAndChain() {
@@ -414,6 +599,7 @@
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     layoutCatcher(false);
+    layoutSwitches();
     render();
   }
 
@@ -485,6 +671,7 @@
     }
 
     updateCatcher(dt);
+    updateSwitches(dt);
     updateOrbs(dt);
   }
 
@@ -556,7 +743,8 @@
         continue;
       }
 
-      orb.y += orb.speed * dt;
+      const speedMultiplier = state.slowTimer > 0 ? SLOW_FACTOR : 1;
+      orb.y += orb.speed * speedMultiplier * dt;
 
       if (isOrbCaught(orb, state.catcher)) {
         orb.handled = true;
@@ -625,6 +813,7 @@
 
   function render() {
     drawTestBackground();
+    drawSwitches();
     drawOrbs();
     drawCatcher();
   }

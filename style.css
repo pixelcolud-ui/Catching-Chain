@@ -124,6 +124,44 @@ body {
   display: none !important;
 }
 
+.active-effects {
+  position: fixed;
+  top: max(62px, calc(env(safe-area-inset-top) + 56px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 11;
+}
+
+.active-effects[hidden] {
+  display: none !important;
+}
+
+.effect-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+}
+
+.effect-pill.effect-reverse {
+  border-color: rgba(192, 132, 252, 0.75);
+  color: #e9d5ff;
+}
+
+.effect-pill.effect-slow {
+  border-color: rgba(45, 212, 191, 0.75);
+  color: #99f6e4;
+}
+
 .hud-sequence {
   display: inline-flex;
   align-items: center;
