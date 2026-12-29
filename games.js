@@ -36,7 +36,7 @@
 
   const LEVEL_CONFIG = {
     1: { orbSpeed: 125, spawnInterval: 1.3, maxNumber: 5, sequenceLength: 4, targetScore: 500, timeLimit: 50, lives: 3, catchCap: null },
-    2: { orbSpeed: 210, spawnInterval: 0.9, maxNumber: 7, sequenceLength: 5, targetScore: 1200, timeLimit: 50, lives: 3, catchCap: 10 },
+    2: { orbSpeed: 235, spawnInterval: 0.72, maxNumber: 8, sequenceLength: 5, targetScore: 1200, timeLimit: 50, lives: 3, catchCap: 10 },
     3: { orbSpeed: 270, spawnInterval: 0.7, maxNumber: 9, sequenceLength: 6, targetScore: 2000, timeLimit: 60, lives: 3, catchCap: null },
   };
 
